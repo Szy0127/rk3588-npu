@@ -28,6 +28,7 @@
 #include <errno.h>
 #include <math.h>
 #include <sys/mman.h>
+#include <sys/time.h>
 
 #ifdef __ANDROID__
 #include "drm-compat.h"
@@ -79,6 +80,12 @@
     };
 
   uint64_t npu_regs[112];
+
+static inline int64_t getCurrentTimeUs() {
+  struct timeval tv;
+  gettimeofday(&tv, NULL);
+  return tv.tv_sec * 1000000 + tv.tv_usec;
+}
 
 int main(int argc, char **argv) {
 
@@ -208,12 +215,23 @@ int main(int argc, char **argv) {
       subcore_tasks[4]
     },
   };
+  
+  // Time NPU computation
+  int64_t npu_start_us, npu_elapse_us;
+  npu_start_us = getCurrentTimeUs();
   ret = ioctl(fd, DRM_IOCTL_RKNPU_SUBMIT, &submit);
+  npu_elapse_us = getCurrentTimeUs() - npu_start_us;
+  
   printf("RKNPU_SUBMIT returned %d\n", ret);
   if (ret <0) {
     return ret;
   }
 
+  printf("=========================================================================================================\n");
+  printf("Performance Summary:\n");
+  printf("  NPU computation time: %.3f ms (%.2f GFLOPS)\n", 
+         npu_elapse_us / 1000.0f, 
+         (2.0f * M * K * N) / (npu_elapse_us / 1000000.0f) / 1e9f);
   printf("=========================================================================================================\n");
   printf("Comparing CPU (expected) vs NPU (actual) results...\n");
   float *output_data = (float*) output;

@@ -382,11 +382,19 @@ int gen_matmul_int8(matmul_params_t *params) {
      cna_desc.datain_channel * sizeof(int8_t);
    cna_desc.weight_bytes = cna_desc.weight_bytes_per_kernel * cna_desc.weight_kernels;
 
+   
    fd_bytes = cna_desc.datain_width * cna_desc.datain_height * cna_desc.datain_channel * sizeof(int8_t);
+   // print datain_width datain_height datain_channel
+   printf("datain_width: %d, datain_height: %d, datain_channel: %d\n", cna_desc.datain_width, cna_desc.datain_height, cna_desc.datain_channel);
+   //print fd bytes NPU_CBUF_BANK_SIZE
+   printf("fd_bytes: %d, NPU_CBUF_BANK_SIZE: %d\n", fd_bytes, NPU_CBUF_BANK_SIZE);
    fd_banks = (fd_bytes / NPU_CBUF_BANK_SIZE);
+   printf("fd_banks: %d\n", fd_banks);
    fd_banks = ((fd_bytes % NPU_CBUF_BANK_SIZE) == 0) ? fd_banks : fd_banks +1;
+   printf("fd_banks: %d\n", fd_banks);
    weight_banks = (cna_desc.weight_bytes / NPU_CBUF_BANK_SIZE);
    weight_banks = ((cna_desc.weight_bytes % NPU_CBUF_BANK_SIZE)==0) ? weight_banks : weight_banks + 1;
+
    if ((fd_banks) > NPU_CBUF_BANKS-1) {
      return -1;
    } else {

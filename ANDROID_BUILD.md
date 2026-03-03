@@ -166,3 +166,4 @@ readelf -d build-android/librk3588-npu.so | grep NEEDED
 - `deploy-android.sh`: 自动化部署脚本
 - `include/drm-compat.h`: Android 兼容的 DRM 头文件（自动使用，无需手动包含）
 
+

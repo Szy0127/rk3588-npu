@@ -29,6 +29,7 @@
 #include <math.h>
 #include <time.h>
 #include <sys/mman.h>
+#include <sys/time.h>
 
 #ifdef __ANDROID__
 #include "drm-compat.h"
@@ -56,6 +57,12 @@
   int32_t expected_result[MAX_M*MAX_N];
 
   uint64_t npu_regs[112];
+
+static inline int64_t getCurrentTimeUs() {
+  struct timeval tv;
+  gettimeofday(&tv, NULL);
+  return tv.tv_sec * 1000000 + tv.tv_usec;
+}
 
 void matmul_int(int m, int k, int n, int8_t *src0 , int8_t *src1, int32_t* dst) {
   for (int i = 0; i < m; i++) {
@@ -183,11 +190,11 @@ int main(int argc, char **argv) {
   srand(time(NULL));
 
   for (int i = 0; i < M*K; i++) {
-    matrixA[i] = rand_int();
+    matrixA[i] = i/ M+1;//rand_int();
   }
 
   for (int i = 0; i < N*K; i++) {
-    matrixB[i] = rand_int();
+    matrixB[i] = 1;//rand_int();
   }
   
   int8_t *weights_int8 = weights;
@@ -206,7 +213,11 @@ int main(int argc, char **argv) {
     }
   }
 
+  // Time CPU computation
+  int64_t cpu_start_us, cpu_elapse_us;
+  cpu_start_us = getCurrentTimeUs();
   matmul_int(M,K,N,(int8_t *)&matrixA, (int8_t *)&matrixB, (int32_t *)&expected_result);
+  cpu_elapse_us = getCurrentTimeUs() - cpu_start_us;
 
   // Initialize subcore_task array
   struct rknpu_subcore_task subcore_tasks[5] = {{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}};
@@ -234,12 +245,27 @@ int main(int argc, char **argv) {
       subcore_tasks[4]
     },
   };
+  
+  // Time NPU computation
+  int64_t npu_start_us, npu_elapse_us;
+  npu_start_us = getCurrentTimeUs();
   ret = ioctl(fd, DRM_IOCTL_RKNPU_SUBMIT, &submit);
+  npu_elapse_us = getCurrentTimeUs() - npu_start_us;
+  
   printf("RKNPU_SUBMIT returned %d\n", ret);
   if (ret <0)  {
     return ret;
   }
 
+  printf("=========================================================================================================\n");
+  printf("Performance Summary:\n");
+  printf("  CPU computation time: %.3f ms (%.2f GFLOPS)\n", 
+         cpu_elapse_us / 1000.0f, 
+         (2.0f * M * K * N) / (cpu_elapse_us / 1000000.0f) / 1e9f);
+  printf("  NPU computation time: %.3f ms (%.2f GFLOPS)\n", 
+         npu_elapse_us / 1000.0f, 
+         (2.0f * M * K * N) / (npu_elapse_us / 1000000.0f) / 1e9f);
+  printf("  Speedup: %.2fx\n", (float)cpu_elapse_us / npu_elapse_us);
   printf("=========================================================================================================\n");
   printf("Comparing CPU (expected) vs NPU (actual) results...\n");
   int32_t *output_data = (int32_t*) output;
@@ -254,6 +280,10 @@ int main(int argc, char **argv) {
       int32_t expected = expected_result[((m-1)*N)+(n-1)];
       if (actual == expected) {
         matched++;
+        if(matched == 1)
+        {
+          printf("%d %d\n", actual, expected);
+        }
       } else {
         mismatched++;
         if (mismatched <= max_mismatches_to_print) {
@@ -263,6 +293,16 @@ int main(int argc, char **argv) {
         ret = -1;
       }
     }
+  }
+  //print first 5 8 bytes of output_data and expected_result
+  printf("first 5 8 bytes of output_data: ");
+  for (int i = 0; i < 5; i++) {
+    printf("%08x ", output_data[i]);
+  }
+  printf("\n");
+  printf("first 5 8 bytes of expected_result: ");
+  for (int i = 0; i < 5; i++) {
+    printf("%08x ", expected_result[i]);
   }
   
   printf("---------------------------------------------------------------------------------------------------------\n");

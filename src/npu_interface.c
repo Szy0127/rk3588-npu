@@ -85,9 +85,9 @@ int npu_open() {
   printf("buf1 is %s, buf2 is %s, buf3 is %s\n", buf1, buf2, buf3);
 
   // Open DRI called "rknpu"
-  int fd = open("/dev/dri/card1", O_RDWR);
+  int fd = open("/dev/dri/card0", O_RDWR);
   if(fd<0) {
-    printf("Failed to open /dev/dri/card1 %d\n",errno);
+    printf("Failed to open /dev/dri/card0 %d\n",errno);
     return fd;
   }
 
