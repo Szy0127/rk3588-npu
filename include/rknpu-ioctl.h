@@ -141,6 +141,17 @@ enum e_rknpu_action {
         RKNPU_GET_FREE_SRAM_SIZE = 23,
 };
 
+struct rknpu_simple_alloc {
+	__u64 size;
+	__u32 flags;
+	__u32 reserved;
+	__u64 dma_addr;
+	__u64 obj_addr;
+	__u64 vaddr;
+	__u32 handle;
+	__u32 pad;
+};
+
 /**
  * User-desired buffer creation information structure.
  *
@@ -296,6 +307,8 @@ struct rknpu_action {
 #define RKNPU_MEM_MAP 0x03
 #define RKNPU_MEM_DESTROY 0x04
 #define RKNPU_MEM_SYNC 0x05
+#define RKNPU_SUBMIT_SIMPLE 0x06
+#define RKNPU_SIMPLE_ALLOCATE 0x07
 
 #define RKNPU_IOC_MAGIC 'r'
 #define RKNPU_IOW(nr, type) _IOW(RKNPU_IOC_MAGIC, nr, type)
@@ -316,6 +329,11 @@ struct rknpu_action {
         DRM_IOWR(DRM_COMMAND_BASE + RKNPU_MEM_DESTROY, struct rknpu_mem_destroy)
 #define DRM_IOCTL_RKNPU_MEM_SYNC                                               \
         DRM_IOWR(DRM_COMMAND_BASE + RKNPU_MEM_SYNC, struct rknpu_mem_sync)
+#define DRM_IOCTL_RKNPU_SUBMIT_SIMPLE \
+	DRM_IOWR(DRM_COMMAND_BASE + RKNPU_SUBMIT_SIMPLE, struct rknpu_submit)
+#define DRM_IOCTL_RKNPU_SIMPLE_ALLOCATE \
+	DRM_IOWR(DRM_COMMAND_BASE + RKNPU_SIMPLE_ALLOCATE, \
+		 struct rknpu_simple_alloc)
 
 #define IOCTL_RKNPU_ACTION RKNPU_IOWR(RKNPU_ACTION, struct rknpu_action)
 #define IOCTL_RKNPU_SUBMIT RKNPU_IOWR(RKNPU_SUBMIT, struct rknpu_submit)
@@ -325,5 +343,9 @@ struct rknpu_action {
 #define IOCTL_RKNPU_MEM_DESTROY                                                \
         RKNPU_IOWR(RKNPU_MEM_DESTROY, struct rknpu_mem_destroy)
 #define IOCTL_RKNPU_MEM_SYNC RKNPU_IOWR(RKNPU_MEM_SYNC, struct rknpu_mem_sync)
+#define IOCTL_RKNPU_SUBMIT_SIMPLE \
+	RKNPU_IOWR(RKNPU_SUBMIT_SIMPLE, struct rknpu_submit)
+#define IOCTL_RKNPU_SIMPLE_ALLOCATE \
+	RKNPU_IOWR(RKNPU_SIMPLE_ALLOCATE, struct rknpu_simple_alloc)
 
 #endif // RKNPU_IOCTL_H

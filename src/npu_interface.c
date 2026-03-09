@@ -38,6 +38,7 @@ void* mem_allocate(int fd, size_t size, uint64_t *dma_addr, uint64_t *obj, uint3
     .size = size,
   };
 
+  printf("sizeof mem_create is %ld, addr is %p\n", sizeof(mem_create), &mem_create);
   ret = ioctl(fd, DRM_IOCTL_RKNPU_MEM_CREATE, &mem_create);
   if(ret < 0)  {
     printf("RKNPU_MEM_CREATE failed %d\n",ret);
@@ -57,8 +58,36 @@ void* mem_allocate(int fd, size_t size, uint64_t *dma_addr, uint64_t *obj, uint3
   *dma_addr = mem_create.dma_addr;
   *obj = mem_create.obj_addr;
   *handle = mem_create.handle;
-  printf("map is %p\n", map);
+  printf("mem_alloc: vaddr=%p, dma_addr=%#llx, handle=%u\n",
+    (void *)(uintptr_t)map,
+    (unsigned long long)mem_create.dma_addr,
+    mem_create.handle);
   return map;
+}
+
+void* mem_simple_allocate(int fd, size_t size, uint64_t *dma_addr, uint64_t *obj_addr, uint32_t flags, uint32_t *handle) {
+  int ret;
+  struct rknpu_simple_alloc alloc = {
+      .size  = size,
+      .flags = RKNPU_MEM_NON_CACHEABLE,  // 或者你需要的其它 flag
+  };
+  ret = ioctl(fd, DRM_IOCTL_RKNPU_SIMPLE_ALLOCATE, &alloc);
+  if (ret) {
+      printf("RKNPU_SIMPLE_ALLOCATE failed, ret=%d\n", ret);
+      return NULL;
+  }
+  if (dma_addr)
+      *dma_addr = alloc.dma_addr;        // paddr
+  if (obj_addr)
+      *obj_addr = alloc.obj_addr;        // 对应 rknpu_gem_object 指针值
+  if (handle)
+      *handle  = alloc.handle;           // 后面释放要用
+  printf("simple_alloc: vaddr=%p, dma_addr=%#llx, handle=%u\n",
+         (void *)(uintptr_t)alloc.vaddr,
+         (unsigned long long)alloc.dma_addr,
+         alloc.handle);
+  return (void *)(uintptr_t)alloc.vaddr; // 直接返回 vaddr
+
 }
 
 void mem_destroy(int fd, uint32_t handle, uint64_t obj_addr) {
@@ -85,9 +114,10 @@ int npu_open() {
   printf("buf1 is %s, buf2 is %s, buf3 is %s\n", buf1, buf2, buf3);
 
   // Open DRI called "rknpu"
-  int fd = open("/dev/dri/card0", O_RDWR);
+  int fd = open("/dev/dri/card1", O_RDWR);
+  //int fd = open("/dev/rknpu_mini", O_RDWR);
   if(fd<0) {
-    printf("Failed to open /dev/dri/card0 %d\n",errno);
+    printf("Failed to open /dev/dri/card1 %d\n",errno);
     return fd;
   }
 

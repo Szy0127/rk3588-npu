@@ -45,6 +45,8 @@
 #define MAX_K 4096 
 #define MAX_N 4096 
 
+#define SIMPLE_ALLOCATE 1
+
   // Test currently runs against kernel 5.10 haven't tested 6.1 kernel.
 
   // matrix A max size
@@ -89,6 +91,7 @@ int main(int argc, char **argv) {
 
   int ret=0;
 
+  /*
   if (argc != 4 && argc != 5) {
     printf("Invalid number of args %d, needs to supply M K N [core_id]\n", argc);
     printf("Usage: %s <M> <K> <N> [core_id]\n", argv[0]);
@@ -99,7 +102,10 @@ int main(int argc, char **argv) {
   M = atoi(argv[1]);
   K = atoi(argv[2]);
   N = atoi(argv[3]);
-  
+  */
+  M = 32;
+  K = 32;
+  N = 32;
   if (argc == 5) {
     core_id = atoi(argv[4]);
     if (core_id > 3) {
@@ -126,27 +132,46 @@ int main(int argc, char **argv) {
   printf("M is %d, K is %d, N is %d, using NPU core %d\n", M, K, N, core_id);
   // Open DRI called "rknpu"
   int fd = npu_open();
-
+  printf("fd is %d\n", fd);
   uint64_t regcmd_dma, regcmd_obj;
   uint32_t regcmd_handle;
-  printf("regcmd_dma is %lx, regcmd_obj is %lx, regcmd_handle is %d\n", regcmd_dma, regcmd_obj, regcmd_handle);
-  uint64_t *regcmd = mem_allocate(fd, 1024, &regcmd_dma, &regcmd_obj, 0, &regcmd_handle);
+  //printf("regcmd_dma is %lx, regcmd_obj is %lx, regcmd_handle is %d\n", regcmd_dma, regcmd_obj, regcmd_handle);
 
+#if SIMPLE_ALLOCATE
+  uint64_t *regcmd = mem_simple_allocate(fd, 1024, &regcmd_dma, &regcmd_obj, 0, &regcmd_handle);
+#else
+  uint64_t *regcmd = mem_allocate(fd, 1024, &regcmd_dma, &regcmd_obj, 0, &regcmd_handle);
+#endif
   uint64_t tasks_dma, tasks_obj;
   uint32_t tasks_handle;
+#if SIMPLE_ALLOCATE
+  struct rknpu_task *tasks = mem_simple_allocate(fd, 1024, &tasks_dma, &tasks_obj, RKNPU_MEM_KERNEL_MAPPING, &tasks_handle);
+#else
   struct rknpu_task *tasks = mem_allocate(fd, 1024, &tasks_dma, &tasks_obj, RKNPU_MEM_KERNEL_MAPPING, &tasks_handle);
-
+#endif
   uint64_t input_dma, input_obj;
   uint32_t input_handle;
+#if SIMPLE_ALLOCATE
+  void *input = mem_simple_allocate(fd, M*K*sizeof(int8_t), &input_dma, &input_obj, 0, &input_handle);
+#else
   void *input = mem_allocate(fd, M*K*sizeof(int8_t), &input_dma, &input_obj, 0, &input_handle);
+#endif
 
   uint64_t weights_dma, weights_obj;
   uint32_t weights_handle;
+#if SIMPLE_ALLOCATE
+  void *weights = mem_simple_allocate(fd, N*K*sizeof(int8_t), &weights_dma, &weights_obj, 0, &weights_handle);
+#else
   void *weights = mem_allocate(fd, N*K*sizeof(int8_t), &weights_dma, &weights_obj, 0, &weights_handle);
+#endif
 
   uint64_t output_dma, output_obj;
   uint32_t output_handle;
+#if SIMPLE_ALLOCATE
+  void *output = mem_simple_allocate(fd, M*N*sizeof(int32_t), &output_dma, &output_obj, 0, &output_handle);
+#else
   void *output = mem_allocate(fd, M*N*sizeof(int32_t), &output_dma, &output_obj, 0, &output_handle);
+#endif
 
   printf("input dma is %lx, output dma is %lx, weights dma is %lx\n", input_dma, output_dma, weights_dma);
   if ((regcmd == NULL) || (tasks == NULL) || (input == NULL) || (weights == NULL) || (output == NULL)) {
@@ -170,9 +195,9 @@ int main(int argc, char **argv) {
     printf("gen_matmul_int8 failed %d\n",ret);
     goto cleanup;
   }
-
+  printf("finish gen_matmul_int8\n");
   memcpy(regcmd,npu_regs,sizeof(npu_regs));
-
+  printf("finish memcpy regcmd\n");
   tasks[0].flags  = 0;
   tasks[0].op_idx = 0;
   tasks[0].enable_mask = 0xd;
@@ -212,6 +237,7 @@ int main(int argc, char **argv) {
       feature_data_int8[feature_data(K,M,1,16,k,m,1)]= matrixA[((m-1)*K)+(k-1)];
     }
   }
+  printf("finish feature_data_int8\n");
 
   // Time CPU computation
   int64_t cpu_start_us, cpu_elapse_us;
@@ -249,7 +275,8 @@ int main(int argc, char **argv) {
   // Time NPU computation
   int64_t npu_start_us, npu_elapse_us;
   npu_start_us = getCurrentTimeUs();
-  ret = ioctl(fd, DRM_IOCTL_RKNPU_SUBMIT, &submit);
+  printf("before ioctl\n");
+  ret = ioctl(fd, DRM_IOCTL_RKNPU_SUBMIT_SIMPLE, &submit);
   npu_elapse_us = getCurrentTimeUs() - npu_start_us;
   
   printf("RKNPU_SUBMIT returned %d\n", ret);
@@ -322,17 +349,17 @@ int main(int argc, char **argv) {
   printf("=========================================================================================================\n");
 
 cleanup:
-  munmap(regcmd,1024);
-  munmap(tasks,1024);
-  munmap(input,M*K*sizeof(int8_t));
-  munmap(weights,N*K*sizeof(int8_t));
-  munmap(output,M*N*sizeof(int32_t));
+  // munmap(regcmd,1024);
+  // munmap(tasks,1024);
+  // munmap(input,M*K*sizeof(int8_t));
+  // munmap(weights,N*K*sizeof(int8_t));
+  // munmap(output,M*N*sizeof(int32_t));
 
-  mem_destroy(fd, regcmd_handle, regcmd_obj);
-  mem_destroy(fd, tasks_handle, tasks_obj );
-  mem_destroy(fd, input_handle, input_obj);
-  mem_destroy(fd, weights_handle, weights_obj);
-  mem_destroy(fd, output_handle, output_obj);
+  // mem_destroy(fd, regcmd_handle, regcmd_obj);
+  // mem_destroy(fd, tasks_handle, tasks_obj );
+  // mem_destroy(fd, input_handle, input_obj);
+  // mem_destroy(fd, weights_handle, weights_obj);
+  // mem_destroy(fd, output_handle, output_obj);
 
   npu_close(fd);
   return ret;
