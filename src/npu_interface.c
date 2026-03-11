@@ -30,6 +30,9 @@
 #include "rknpu-ioctl.h"
 #include "npu_hw.h"
 
+// #define NPU_DEVICE "/dev/rknpu_mini"
+#define NPU_DEVICE "/dev/dri/card1"
+
 void* mem_allocate(int fd, size_t size, uint64_t *dma_addr, uint64_t *obj, uint32_t flags, uint32_t *handle) {
 
   int ret;
@@ -114,10 +117,10 @@ int npu_open() {
   printf("buf1 is %s, buf2 is %s, buf3 is %s\n", buf1, buf2, buf3);
 
   // Open DRI called "rknpu"
-  int fd = open("/dev/dri/card1", O_RDWR);
-  //int fd = open("/dev/rknpu_mini", O_RDWR);
+  printf("Opening %s\n", NPU_DEVICE);
+  int fd = open(NPU_DEVICE, O_RDWR);
   if(fd<0) {
-    printf("Failed to open /dev/dri/card1 %d\n",errno);
+    printf("Failed to open %s %d\n", NPU_DEVICE, errno);
     return fd;
   }
 
@@ -130,12 +133,12 @@ int npu_open() {
   dv.desc = buf3;
   dv.desc_len = sizeof(buf3);
   printf("dv.name is %s, dv.date is %s, dv.desc is %s\n", dv.name, dv.date, dv.desc);
-  int ret = ioctl(fd, DRM_IOCTL_VERSION, &dv);
-  printf("ret is %d\n", ret);
-  if (ret <0) {
-    printf("DRM_IOCTL_VERISON failed %d\n",ret);
-    return ret;
-  }
+  // int ret = ioctl(fd, DRM_IOCTL_VERSION, &dv);
+  // printf("ret is %d\n", ret);
+  // if (ret <0) {
+  //   printf("DRM_IOCTL_VERISON failed %d\n",ret);
+  //   return ret;
+  // }
   //printf("drm name is %s - %s - %s\n", dv.name, dv.date, dv.desc);
   return fd;
 }
