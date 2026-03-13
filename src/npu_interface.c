@@ -29,9 +29,21 @@
 
 #include "rknpu-ioctl.h"
 #include "npu_hw.h"
+#include "npu_interface.h"
 
-// #define NPU_DEVICE "/dev/rknpu_mini"
-#define NPU_DEVICE "/dev/dri/card1"
+#define NPU_DEVICE "/dev/rknpu_mini"
+// #define NPU_DEVICE "/dev/dri/card1"
+
+#define PREALLOC_PFN_BASE 0x10ff00ULL
+#define PAGE_SIZE_BYTES   0x1000UL
+
+static uint64_t g_next_pfn = PREALLOC_PFN_BASE;
+static uint64_t g_next_dma = 0;
+static int g_dev_mem_fd = -1;
+
+void npu_set_dma_base(uint64_t first_dma_addr) {
+  g_next_dma = first_dma_addr;
+}
 
 void* mem_allocate(int fd, size_t size, uint64_t *dma_addr, uint64_t *obj, uint32_t flags, uint32_t *handle) {
 
@@ -69,28 +81,51 @@ void* mem_allocate(int fd, size_t size, uint64_t *dma_addr, uint64_t *obj, uint3
 }
 
 void* mem_simple_allocate(int fd, size_t size, uint64_t *dma_addr, uint64_t *obj_addr, uint32_t flags, uint32_t *handle) {
-  int ret;
-  struct rknpu_simple_alloc alloc = {
-      .size  = size,
-      .flags = RKNPU_MEM_NON_CACHEABLE,  // 或者你需要的其它 flag
-  };
-  ret = ioctl(fd, DRM_IOCTL_RKNPU_SIMPLE_ALLOCATE, &alloc);
-  if (ret) {
-      printf("RKNPU_SIMPLE_ALLOCATE failed, ret=%d\n", ret);
-      return NULL;
-  }
-  if (dma_addr)
-      *dma_addr = alloc.dma_addr;        // paddr
-  if (obj_addr)
-      *obj_addr = alloc.obj_addr;        // 对应 rknpu_gem_object 指针值
-  if (handle)
-      *handle  = alloc.handle;           // 后面释放要用
-  printf("simple_alloc: vaddr=%p, dma_addr=%#llx, handle=%u\n",
-         (void *)(uintptr_t)alloc.vaddr,
-         (unsigned long long)alloc.dma_addr,
-         alloc.handle);
-  return (void *)(uintptr_t)alloc.vaddr; // 直接返回 vaddr
+  (void)fd;
+  (void)size;
+  (void)flags;
 
+  if (g_dev_mem_fd < 0) {
+    g_dev_mem_fd = open("/dev/mem", O_RDWR | O_SYNC);
+    if (g_dev_mem_fd < 0) {
+      printf("Failed to open /dev/mem, errno=%d\n", errno);
+      return NULL;
+    }
+  }
+
+  size_t map_size = PAGE_SIZE_BYTES;
+  uint64_t phys_pfn = g_next_pfn;
+  uint64_t phys_addr = phys_pfn * PAGE_SIZE_BYTES;
+
+  void *vaddr = mmap(NULL, map_size, PROT_READ | PROT_WRITE, MAP_SHARED, g_dev_mem_fd, (off_t)phys_addr);
+  if (vaddr == MAP_FAILED) {
+    printf("mmap failed for phys_addr=0x%llx, errno=%d\n",
+           (unsigned long long)phys_addr, errno);
+    return NULL;
+  }
+
+  if (dma_addr && g_next_dma) {
+    *dma_addr = g_next_dma;
+  }
+  if (obj_addr) {
+    *obj_addr = phys_addr;
+  }
+  if (handle) {
+    *handle = 0;
+  }
+
+  printf("simple_alloc(/dev/mem): vaddr=%p, phys_pfn=0x%llx, phys_addr=0x%llx, dma_addr=%#llx\n",
+         vaddr,
+         (unsigned long long)phys_pfn,
+         (unsigned long long)phys_addr,
+         (unsigned long long)(dma_addr ? *dma_addr : 0));
+
+  g_next_pfn += 1;
+  if (g_next_dma) {
+    g_next_dma += PAGE_SIZE_BYTES;
+  }
+
+  return vaddr;
 }
 
 void mem_destroy(int fd, uint32_t handle, uint64_t obj_addr) {

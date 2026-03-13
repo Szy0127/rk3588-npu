@@ -106,6 +106,11 @@ int main(int argc, char **argv) {
   M = 32;
   K = 32;
   N = 32;
+  if (argc >= 2) {
+    uint64_t first_dma = strtoull(argv[1], NULL, 0);
+    npu_set_dma_base(first_dma);
+    printf("Using first DMA address 0x%llx\n", (unsigned long long)first_dma);
+  }
   if (argc == 5) {
     core_id = atoi(argv[4]);
     if (core_id > 3) {
@@ -276,7 +281,7 @@ int main(int argc, char **argv) {
   int64_t npu_start_us, npu_elapse_us;
   npu_start_us = getCurrentTimeUs();
   printf("before ioctl\n");
-  ret = ioctl(fd, DRM_IOCTL_RKNPU_SUBMIT_SIMPLE, &submit);
+  ret = ioctl(fd, DRM_IOCTL_RKNPU_SUBMIT, &submit);
   npu_elapse_us = getCurrentTimeUs() - npu_start_us;
   
   printf("RKNPU_SUBMIT returned %d\n", ret);
