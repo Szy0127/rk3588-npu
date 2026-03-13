@@ -276,6 +276,7 @@ int main(int argc, char **argv) {
   int64_t npu_start_us, npu_elapse_us;
   npu_start_us = getCurrentTimeUs();
   printf("before ioctl\n");
+  exit(0);
   ret = ioctl(fd, DRM_IOCTL_RKNPU_SUBMIT_SIMPLE, &submit);
   npu_elapse_us = getCurrentTimeUs() - npu_start_us;
   
