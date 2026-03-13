@@ -239,6 +239,18 @@ int main(int argc, char **argv) {
   }
   printf("finish feature_data_int8\n");
 
+  //print first 5 element of weights and input
+  printf("first 5 element of weights: ");
+  for (int i = 0; i < 5; i++) {
+    printf("%d ", weights_int8[i]);
+  }
+  printf("\n");
+  printf("first 5 element of input: ");
+  for (int i = 0; i < 5; i++) {
+    printf("%d ", feature_data_int8[i]);
+  }
+  printf("\n");
+
   // Time CPU computation
   int64_t cpu_start_us, cpu_elapse_us;
   cpu_start_us = getCurrentTimeUs();
