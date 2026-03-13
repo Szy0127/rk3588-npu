@@ -229,20 +229,32 @@ int main(int argc, char **argv) {
   
   int8_t *weights_int8 = weights;
 
-  for(int n=1;n<=N;n++) {
-    for(int k=1;k<=K;k++) {
-      weights_int8[weight_int8(K,n,k)]= matrixB[((n-1)*K)+(k-1)];
-    }
-  }
+  // for(int n=1;n<=N;n++) {
+  //   for(int k=1;k<=K;k++) {
+  //     weights_int8[weight_int8(K,n,k)]= matrixB[((n-1)*K)+(k-1)];
+  //   }
+  // }
  
   int8_t *feature_data_int8 = (int8_t*) input;
 
-  for (int m=1;m<=M;m++) {
-    for (int k=1;k<=K;k++) {
-      feature_data_int8[feature_data(K,M,1,16,k,m,1)]= matrixA[((m-1)*K)+(k-1)];
-    }
+  // for (int m=1;m<=M;m++) {
+  //   for (int k=1;k<=K;k++) {
+  //     feature_data_int8[feature_data(K,M,1,16,k,m,1)]= matrixA[((m-1)*K)+(k-1)];
+  //   }
+  // }
+  // printf("finish feature_data_int8\n");
+
+  //print first 5 element of weights and input
+  printf("first 5 element of weights: ");
+  for (int i = 0; i < 5; i++) {
+    printf("%d ", weights_int8[i]);
   }
-  printf("finish feature_data_int8\n");
+  printf("\n");
+  printf("first 5 element of input: ");
+  for (int i = 0; i < 5; i++) {
+    printf("%d ", feature_data_int8[i]);
+  }
+  printf("\n");
 
   // Time CPU computation
   int64_t cpu_start_us, cpu_elapse_us;
