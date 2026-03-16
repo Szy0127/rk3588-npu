@@ -34,7 +34,7 @@
 #define NPU_DEVICE "/dev/rknpu_mini"
 // #define NPU_DEVICE "/dev/dri/card1"
 
-#define PREALLOC_PFN_BASE 0x10ff00ULL
+#define PREALLOC_PFN_BASE 0x111000ULL
 #define PAGE_SIZE_BYTES   0x1000UL
 
 static uint64_t g_next_pfn = PREALLOC_PFN_BASE;
@@ -86,7 +86,7 @@ void* mem_simple_allocate(int fd, size_t size, uint64_t *dma_addr, uint64_t *obj
   (void)flags;
 
   if (g_dev_mem_fd < 0) {
-    g_dev_mem_fd = open("/dev/mem", O_RDWR | O_SYNC);
+    g_dev_mem_fd = open("/dev/mem", O_RDWR);
     if (g_dev_mem_fd < 0) {
       printf("Failed to open /dev/mem, errno=%d\n", errno);
       return NULL;
