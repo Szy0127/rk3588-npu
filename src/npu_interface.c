@@ -31,8 +31,9 @@
 #include "npu_hw.h"
 #include "npu_interface.h"
 
-#define NPU_DEVICE "/dev/rknpu_mini"
+//#define NPU_DEVICE "/dev/rknpu_mini"
 // #define NPU_DEVICE "/dev/dri/card1"
+#define NPU_DEVICE "/dev/dri/card0"
 
 #define PREALLOC_PFN_BASE 0x111000ULL
 #define PAGE_SIZE_BYTES   0x1000UL

@@ -106,11 +106,13 @@ int main(int argc, char **argv) {
   M = 32;
   K = 32;
   N = 32;
+  uint64_t first_dma = 0x3f8000ULL;
   if (argc >= 2) {
-    uint64_t first_dma = strtoull(argv[1], NULL, 0);
-    npu_set_dma_base(first_dma);
-    printf("Using first DMA address 0x%llx\n", (unsigned long long)first_dma);
+    first_dma = strtoull(argv[1], NULL, 0);
+    
   }
+  npu_set_dma_base(first_dma);
+  printf("Using first DMA address 0x%llx\n", (unsigned long long)first_dma);
   if (argc == 5) {
     core_id = atoi(argv[4]);
     if (core_id > 3) {
@@ -185,7 +187,7 @@ int main(int argc, char **argv) {
   }
 
   // Reset the NPU
-  npu_reset(fd);
+  //npu_reset(fd);
 
   matmul_params_t params;
   params.m = M;
@@ -213,8 +215,8 @@ int main(int argc, char **argv) {
   tasks[0].regcfg_offset = 0;
   tasks[0].regcmd_addr = regcmd_dma;
 
-  memset((void *)input,0,M*K*sizeof(int8_t));
-  memset((void *)weights,0,K*N*sizeof(int8_t));
+  //memset((void *)input,0,M*K*sizeof(int8_t));
+  //memset((void *)weights,0,K*N*sizeof(int8_t));
   memset((void *)output,0,M*N*sizeof(int32_t));
 
   srand(time(NULL));
