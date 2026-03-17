@@ -222,29 +222,29 @@ int main(int argc, char **argv) {
   srand(time(NULL));
 
   for (int i = 0; i < M*K; i++) {
-    matrixA[i] = i/ M+1;//rand_int();
+    matrixA[i] = rand_int();
   }
 
   for (int i = 0; i < N*K; i++) {
-    matrixB[i] = 1;//rand_int();
+    matrixB[i] = rand_int();
   }
   
   int8_t *weights_int8 = weights;
 
-  // for(int n=1;n<=N;n++) {
-  //   for(int k=1;k<=K;k++) {
-  //     weights_int8[weight_int8(K,n,k)]= matrixB[((n-1)*K)+(k-1)];
-  //   }
-  // }
+  for(int n=1;n<=N;n++) {
+    for(int k=1;k<=K;k++) {
+      weights_int8[weight_int8(K,n,k)]= matrixB[((n-1)*K)+(k-1)];
+    }
+  }
  
   int8_t *feature_data_int8 = (int8_t*) input;
 
-  // for (int m=1;m<=M;m++) {
-  //   for (int k=1;k<=K;k++) {
-  //     feature_data_int8[feature_data(K,M,1,16,k,m,1)]= matrixA[((m-1)*K)+(k-1)];
-  //   }
-  // }
-  // printf("finish feature_data_int8\n");
+  for (int m=1;m<=M;m++) {
+    for (int k=1;k<=K;k++) {
+      feature_data_int8[feature_data(K,M,1,16,k,m,1)]= matrixA[((m-1)*K)+(k-1)];
+    }
+  }
+  printf("finish feature_data_int8\n");
 
   //print first 5 element of weights and input
   printf("first 5 element of weights: ");
@@ -319,7 +319,7 @@ int main(int argc, char **argv) {
   int matched = 0;
   int mismatched = 0;
   int max_mismatches_to_print = 10;  // Limit printed mismatches
-  
+  sleep(5);
   for (int m=1;m<=M;m++) {
     for (int n=1;n<=N;n++) {
       int32_t actual = output_data[feature_data(N, M, 1, 4, n, m, 1)];
