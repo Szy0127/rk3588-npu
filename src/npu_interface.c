@@ -35,7 +35,7 @@
 // #define NPU_DEVICE "/dev/dri/card1"
 #define NPU_DEVICE "/dev/dri/card0"
 
-#define PREALLOC_PFN_BASE 0x111000ULL
+#define PREALLOC_PFN_BASE 0xa9000ULL
 #define PAGE_SIZE_BYTES   0x1000UL
 
 static uint64_t g_next_pfn = PREALLOC_PFN_BASE;
@@ -105,8 +105,8 @@ void* mem_simple_allocate(int fd, size_t size, uint64_t *dma_addr, uint64_t *obj
     return NULL;
   }
 
-  if (dma_addr && g_next_dma) {
-    *dma_addr = g_next_dma;
+  if (dma_addr){ //&& g_next_dma) {
+    *dma_addr = phys_addr;
   }
   if (obj_addr) {
     *obj_addr = phys_addr;

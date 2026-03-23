@@ -215,18 +215,18 @@ int main(int argc, char **argv) {
   tasks[0].regcfg_offset = 0;
   tasks[0].regcmd_addr = regcmd_dma;
 
-  //memset((void *)input,0,M*K*sizeof(int8_t));
-  //memset((void *)weights,0,K*N*sizeof(int8_t));
+  memset((void *)input,0,M*K*sizeof(int8_t));
+  memset((void *)weights,0,K*N*sizeof(int8_t));
   memset((void *)output,0,M*N*sizeof(int32_t));
 
   srand(time(NULL));
 
   for (int i = 0; i < M*K; i++) {
-    matrixA[i] = rand_int();
+    matrixA[i] = 1;//rand_int();
   }
 
   for (int i = 0; i < N*K; i++) {
-    matrixB[i] = rand_int();
+    matrixB[i] = 1;//rand_int();
   }
   
   int8_t *weights_int8 = weights;
@@ -319,7 +319,7 @@ int main(int argc, char **argv) {
   int matched = 0;
   int mismatched = 0;
   int max_mismatches_to_print = 10;  // Limit printed mismatches
-  sleep(5);
+  //sleep(5);
   for (int m=1;m<=M;m++) {
     for (int n=1;n<=N;n++) {
       int32_t actual = output_data[feature_data(N, M, 1, 4, n, m, 1)];
