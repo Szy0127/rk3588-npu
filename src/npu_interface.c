@@ -19,6 +19,7 @@
  */
 
 #include <stdint.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <fcntl.h>
 #include <errno.h>
@@ -38,13 +39,10 @@
 #define PREALLOC_PFN_BASE 0xa9000ULL
 #define PAGE_SIZE_BYTES   0x1000UL
 
-static uint64_t g_next_pfn = PREALLOC_PFN_BASE;
-static uint64_t g_next_dma = 0;
 static int g_dev_mem_fd = -1;
-
-void npu_set_dma_base(uint64_t first_dma_addr) {
-  g_next_dma = first_dma_addr;
-}
+static void *g_simple_vaddr = NULL;
+static size_t g_simple_pool_bytes = 0;
+static size_t g_simple_used = 0;
 
 void* mem_allocate(int fd, size_t size, uint64_t *dma_addr, uint64_t *obj, uint32_t flags, uint32_t *handle) {
 
@@ -81,31 +79,75 @@ void* mem_allocate(int fd, size_t size, uint64_t *dma_addr, uint64_t *obj, uint3
   return map;
 }
 
-void* mem_simple_allocate(int fd, size_t size, uint64_t *dma_addr, uint64_t *obj_addr, uint32_t flags, uint32_t *handle) {
-  (void)fd;
-  (void)size;
-  (void)flags;
+static size_t page_align_up(size_t n) {
+  return (n + PAGE_SIZE_BYTES - 1) & ~(size_t)(PAGE_SIZE_BYTES - 1);
+}
 
-  if (g_dev_mem_fd < 0) {
-    g_dev_mem_fd = open("/dev/mem", O_RDWR);
-    if (g_dev_mem_fd < 0) {
-      printf("Failed to open /dev/mem, errno=%d\n", errno);
-      return NULL;
-    }
+int mem_simple_init(size_t pool_size) {
+  if (g_simple_vaddr) {
+    return 0;
   }
 
-  size_t map_size = PAGE_SIZE_BYTES;
-  uint64_t phys_pfn = g_next_pfn;
-  uint64_t phys_addr = phys_pfn * PAGE_SIZE_BYTES;
+  pool_size = page_align_up(pool_size);
+  if (pool_size == 0) {
+    return -1;
+  }
 
-  void *vaddr = mmap(NULL, map_size, PROT_READ | PROT_WRITE, MAP_SHARED, g_dev_mem_fd, (off_t)phys_addr);
-  if (vaddr == MAP_FAILED) {
-    printf("mmap failed for phys_addr=0x%llx, errno=%d\n",
-           (unsigned long long)phys_addr, errno);
+  g_dev_mem_fd = open("/dev/mem", O_RDWR | O_SYNC);
+  if (g_dev_mem_fd < 0) {
+    printf("Failed to open /dev/mem, errno=%d\n", errno);
+    return -1;
+  }
+
+  uint64_t phys_base = PREALLOC_PFN_BASE * PAGE_SIZE_BYTES;
+  void *p = mmap(NULL, pool_size, PROT_READ | PROT_WRITE, MAP_SHARED,
+                 g_dev_mem_fd, (off_t)phys_base);
+  if (p == MAP_FAILED) {
+    printf("mmap pool failed phys_base=0x%llx size=%zu errno=%d\n",
+           (unsigned long long)phys_base, pool_size, errno);
+    close(g_dev_mem_fd);
+    g_dev_mem_fd = -1;
+    return -1;
+  }
+
+  g_simple_vaddr = p;
+  g_simple_pool_bytes = pool_size;
+  g_simple_used = 0;
+  return 0;
+}
+
+void mem_simple_shutdown(void) {
+  if (g_simple_vaddr && g_simple_pool_bytes) {
+    munmap(g_simple_vaddr, g_simple_pool_bytes);
+  }
+  g_simple_vaddr = NULL;
+  g_simple_pool_bytes = 0;
+  g_simple_used = 0;
+  if (g_dev_mem_fd >= 0) {
+    close(g_dev_mem_fd);
+    g_dev_mem_fd = -1;
+  }
+}
+
+void* mem_simple_allocate(int fd, size_t size, uint64_t *dma_addr, uint64_t *obj_addr, uint32_t flags, uint32_t *handle) {
+  (void)fd;
+  (void)flags;
+
+  if (!g_simple_vaddr || size == 0) {
     return NULL;
   }
 
-  if (dma_addr){ //&& g_next_dma) {
+  size_t chunk = page_align_up(size);
+  if (g_simple_used + chunk > g_simple_pool_bytes) {
+    printf("mem_simple_allocate: need %zu bytes, %zu free in pool\n",
+           chunk, g_simple_pool_bytes - g_simple_used);
+    return NULL;
+  }
+
+  uint64_t phys_addr = PREALLOC_PFN_BASE * PAGE_SIZE_BYTES + (uint64_t)g_simple_used;
+  void *vaddr = (char *)g_simple_vaddr + g_simple_used;
+
+  if (dma_addr) {
     *dma_addr = phys_addr;
   }
   if (obj_addr) {
@@ -115,16 +157,13 @@ void* mem_simple_allocate(int fd, size_t size, uint64_t *dma_addr, uint64_t *obj
     *handle = 0;
   }
 
-  printf("simple_alloc(/dev/mem): vaddr=%p, phys_pfn=0x%llx, phys_addr=0x%llx, dma_addr=%#llx\n",
-         vaddr,
-         (unsigned long long)phys_pfn,
-         (unsigned long long)phys_addr,
-         (unsigned long long)(dma_addr ? *dma_addr : 0));
+  g_simple_used += chunk;
 
-  g_next_pfn += 1;
-  if (g_next_dma) {
-    g_next_dma += PAGE_SIZE_BYTES;
-  }
+  printf("simple_alloc(/dev/mem): vaddr=%p, phys_addr=0x%llx, len=%zu, dma_addr=%#llx\n",
+         vaddr,
+         (unsigned long long)phys_addr,
+         chunk,
+         (unsigned long long)(dma_addr ? *dma_addr : 0));
 
   return vaddr;
 }

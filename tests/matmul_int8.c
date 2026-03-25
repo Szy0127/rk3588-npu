@@ -45,8 +45,6 @@
 #define MAX_K 4096 
 #define MAX_N 4096 
 
-#define SIMPLE_ALLOCATE 1
-
   // Test currently runs against kernel 5.10 haven't tested 6.1 kernel.
 
   // matrix A max size
@@ -91,7 +89,7 @@ int main(int argc, char **argv) {
 
   int ret=0;
 
-  /*
+  
   if (argc != 4 && argc != 5) {
     printf("Invalid number of args %d, needs to supply M K N [core_id]\n", argc);
     printf("Usage: %s <M> <K> <N> [core_id]\n", argv[0]);
@@ -102,17 +100,10 @@ int main(int argc, char **argv) {
   M = atoi(argv[1]);
   K = atoi(argv[2]);
   N = atoi(argv[3]);
-  */
-  M = 32;
-  K = 32;
-  N = 32;
-  uint64_t first_dma = 0x3f8000ULL;
-  if (argc >= 2) {
-    first_dma = strtoull(argv[1], NULL, 0);
-    
-  }
-  npu_set_dma_base(first_dma);
-  printf("Using first DMA address 0x%llx\n", (unsigned long long)first_dma);
+  
+  // M = 32;
+  // K = 32;
+  // N = 32;
   if (argc == 5) {
     core_id = atoi(argv[4]);
     if (core_id > 3) {
@@ -140,45 +131,37 @@ int main(int argc, char **argv) {
   // Open DRI called "rknpu"
   int fd = npu_open();
   printf("fd is %d\n", fd);
+  {
+    const size_t ps = 4096;
+    size_t pool =
+        ((1024u + ps - 1) & ~(ps - 1)) * 2u +
+        (((size_t)M * K + ps - 1) & ~(ps - 1)) +
+        (((size_t)N * K + ps - 1) & ~(ps - 1)) +
+        (((size_t)M * N * sizeof(int32_t) + ps - 1) & ~(ps - 1));
+    if (mem_simple_init(pool) != 0) {
+      printf("mem_simple_init failed\n");
+      return -1;
+    }
+  }
   uint64_t regcmd_dma, regcmd_obj;
   uint32_t regcmd_handle;
   //printf("regcmd_dma is %lx, regcmd_obj is %lx, regcmd_handle is %d\n", regcmd_dma, regcmd_obj, regcmd_handle);
 
-#if SIMPLE_ALLOCATE
   uint64_t *regcmd = mem_simple_allocate(fd, 1024, &regcmd_dma, &regcmd_obj, 0, &regcmd_handle);
-#else
-  uint64_t *regcmd = mem_allocate(fd, 1024, &regcmd_dma, &regcmd_obj, 0, &regcmd_handle);
-#endif
   uint64_t tasks_dma, tasks_obj;
   uint32_t tasks_handle;
-#if SIMPLE_ALLOCATE
   struct rknpu_task *tasks = mem_simple_allocate(fd, 1024, &tasks_dma, &tasks_obj, RKNPU_MEM_KERNEL_MAPPING, &tasks_handle);
-#else
-  struct rknpu_task *tasks = mem_allocate(fd, 1024, &tasks_dma, &tasks_obj, RKNPU_MEM_KERNEL_MAPPING, &tasks_handle);
-#endif
   uint64_t input_dma, input_obj;
   uint32_t input_handle;
-#if SIMPLE_ALLOCATE
   void *input = mem_simple_allocate(fd, M*K*sizeof(int8_t), &input_dma, &input_obj, 0, &input_handle);
-#else
-  void *input = mem_allocate(fd, M*K*sizeof(int8_t), &input_dma, &input_obj, 0, &input_handle);
-#endif
 
   uint64_t weights_dma, weights_obj;
   uint32_t weights_handle;
-#if SIMPLE_ALLOCATE
   void *weights = mem_simple_allocate(fd, N*K*sizeof(int8_t), &weights_dma, &weights_obj, 0, &weights_handle);
-#else
-  void *weights = mem_allocate(fd, N*K*sizeof(int8_t), &weights_dma, &weights_obj, 0, &weights_handle);
-#endif
 
   uint64_t output_dma, output_obj;
   uint32_t output_handle;
-#if SIMPLE_ALLOCATE
   void *output = mem_simple_allocate(fd, M*N*sizeof(int32_t), &output_dma, &output_obj, 0, &output_handle);
-#else
-  void *output = mem_allocate(fd, M*N*sizeof(int32_t), &output_dma, &output_obj, 0, &output_handle);
-#endif
 
   printf("input dma is %lx, output dma is %lx, weights dma is %lx\n", input_dma, output_dma, weights_dma);
   if ((regcmd == NULL) || (tasks == NULL) || (input == NULL) || (weights == NULL) || (output == NULL)) {
@@ -215,18 +198,18 @@ int main(int argc, char **argv) {
   tasks[0].regcfg_offset = 0;
   tasks[0].regcmd_addr = regcmd_dma;
 
-  memset((void *)input,0,M*K*sizeof(int8_t));
-  memset((void *)weights,0,K*N*sizeof(int8_t));
-  memset((void *)output,0,M*N*sizeof(int32_t));
+  memset((void *)input,1,M*K*sizeof(int8_t));
+  memset((void *)weights,1,K*N*sizeof(int8_t));
+  memset((void *)output,1,M*N*sizeof(int32_t));
 
   srand(time(NULL));
 
   for (int i = 0; i < M*K; i++) {
-    matrixA[i] = 1;//rand_int();
+    matrixA[i] = rand_int();
   }
 
   for (int i = 0; i < N*K; i++) {
-    matrixB[i] = 1;//rand_int();
+    matrixB[i] = rand_int();
   }
   
   int8_t *weights_int8 = weights;
@@ -318,24 +301,19 @@ int main(int argc, char **argv) {
   int total_elements = M * N;
   int matched = 0;
   int mismatched = 0;
-  int max_mismatches_to_print = 10;  // Limit printed mismatches
+  printf("错误明细 (行号 列号 期望值 实际值):\n");
   //sleep(5);
   for (int m=1;m<=M;m++) {
     for (int n=1;n<=N;n++) {
-      int32_t actual = output_data[feature_data(N, M, 1, 4, n, m, 1)];
-      int32_t expected = expected_result[((m-1)*N)+(n-1)];
+      int index_output = feature_data(N, M, 1, 4, n, m, 1);
+      int index_expected = ((m-1)*N)+(n-1);
+      int32_t actual = output_data[index_output];
+      int32_t expected = expected_result[index_expected];
       if (actual == expected) {
         matched++;
-        if(matched == 1)
-        {
-          printf("%d %d\n", actual, expected);
-        }
       } else {
         mismatched++;
-        if (mismatched <= max_mismatches_to_print) {
-          printf("MISMATCH [m:%d, n:%d]  CPU(expected):%d  NPU(actual):%d  diff:%d\n",
-                 m, n, expected, actual, actual - expected);
-        }
+        printf("%d %d %d %d %d %d\n", m, n, index_output, index_expected, expected, actual);
         ret = -1;
       }
     }
@@ -361,9 +339,6 @@ int main(int argc, char **argv) {
     printf("✓ Multiplication of [%d,%d] x [%d,%d] successful - All results match!\n", M, K, N, K);
   } else {
     printf("✗ Multiplication of [%d,%d] x [%d,%d] FAILED - Found %d mismatches\n", M, K, N, K, mismatched);
-    if (mismatched > max_mismatches_to_print) {
-      printf("  (Only first %d mismatches shown)\n", max_mismatches_to_print);
-    }
   }
   printf("=========================================================================================================\n");
 
@@ -380,6 +355,7 @@ cleanup:
   // mem_destroy(fd, weights_handle, weights_obj);
   // mem_destroy(fd, output_handle, output_obj);
 
+  mem_simple_shutdown();
   npu_close(fd);
   return ret;
 }
